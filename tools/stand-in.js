@@ -53,8 +53,18 @@ module.exports = function standIn(name) {
             }
         }
     };
-    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'packages', name, name + '.js'), 'utf8'), { window, document, Math: M });
-    window.applet.init({}, {});
+    /* A game may load a script of its own package when it starts, through
+       the host's loadScript, as Pantry Raid loads grid-motion.js. The
+       stand-in runs that script in the game's context, and the context
+       runs its promises as each evaluation ends, so an init that awaits
+       the load has finished when this function returns. */
+    const dir = path.join(__dirname, '..', 'packages', name);
+    document.currentScript = { src: 'http://stand-in/' + name + '/' + name + '.js' };
+    const context = vm.createContext({ window, document, Math: M, URL }, { microtaskMode: 'afterEvaluate' });
+    context.load = href => vm.runInContext(fs.readFileSync(path.join(dir, path.basename(new URL(href).pathname)), 'utf8'), context);
+    vm.runInContext('window.yavcUtil = { loadScript: function (href) { load(href); return Promise.resolve(); } };', context);
+    vm.runInContext(fs.readFileSync(path.join(dir, name + '.js'), 'utf8'), context);
+    vm.runInContext('window.applet.init({}, {});', context);
     t.splash = window.splash;
 
     t.start = function (level) {

@@ -17,7 +17,8 @@ const path = require('path');
 const vm = require('vm');
 
 const window = { splash: {}, pudlApplets: { register() { } } };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'packages', 'pantry', 'pantry.js'), 'utf8'), { window, Math });
+const document = { currentScript: { src: 'http://stand-in/pantry/pantry.js' } };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'packages', 'pantry', 'pantry.js'), 'utf8'), { window, document, Math, URL });
 const P = window.splash.pantry, COLS = P.cols, ROWS = P.rows;
 
 let failures = 0;
