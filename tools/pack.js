@@ -8,7 +8,8 @@
    applet.json, plus any folders those name in "shared". Each package is
    checked against the manifest's rules (schema/applet.schema.json, in plain
    code here so the tool needs nothing installed) and for portability: a
-   script in it may not reach a host's own globals (window.pc…) or a fixed
+   script in it may not reach a host's own globals (window.pc…, or any
+   window global that is not the browser's, PUDL's or splash) or a fixed
    /api/ address, which is what makes a package run on any host. The
    packages and their shared folders are copied to <out dir> (dist by
    default), which a host copies into its wwwroot/applets. A single-applet
@@ -99,9 +100,29 @@ function bundles(m) {
     return typeof m.bundle === 'object' && m.bundle !== null ? m.bundle : null;
 }
 
-/* What makes a script portable: it asks pudlHost for the host's services
-   and reaches no address of a particular site. The scripts a package
-   bundles are checked with it, wherever they live, unless under vendor. */
+/* The globals a portable script may reach through window (or globalThis,
+   self, top or parent): the browser's own, PUDL's, and splash, which this
+   collection's scripts make for themselves. Anything else on window is a
+   particular host's helper, such as window.yavcUtil, and a package that
+   needs it runs on that host alone. A script that reaches a host's helper
+   by its bare name, without window, is not caught here. */
+const PORTABLE_GLOBALS = new Set([
+    'pudlHost', 'pudlApplets', 'pudlActions', 'splash',
+    'addEventListener', 'removeEventListener', 'dispatchEvent', 'open', 'close', 'focus', 'blur', 'print', 'scrollTo', 'scrollBy',
+    'matchMedia', 'getComputedStyle', 'getSelection', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback',
+    'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'structuredClone', 'fetch', 'atob', 'btoa',
+    'devicePixelRatio', 'innerWidth', 'innerHeight', 'outerWidth', 'outerHeight', 'scrollX', 'scrollY', 'screen', 'visualViewport',
+    'document', 'location', 'history', 'navigator', 'performance', 'console', 'crypto', 'localStorage', 'sessionStorage', 'indexedDB',
+    'isSecureContext', 'origin', 'name', 'frames', 'length', 'opener', 'parent', 'top', 'self', 'window', 'globalThis',
+    'AudioContext', 'webkitAudioContext', 'OfflineAudioContext', 'ResizeObserver', 'IntersectionObserver', 'MutationObserver',
+    'Image', 'Audio', 'URL', 'URLSearchParams', 'Blob', 'File', 'FileReader', 'FormData', 'Event', 'CustomEvent', 'KeyboardEvent', 'PointerEvent',
+    'Promise', 'Map', 'Set', 'WeakMap', 'Object', 'Array', 'JSON', 'Math', 'Date', 'Number', 'String', 'Symbol', 'Error', 'TextEncoder', 'TextDecoder'
+]);
+
+/* What makes a script portable: it asks pudlHost for the host's services,
+   reaches no address of a particular site, and uses no global on window
+   beyond PORTABLE_GLOBALS. The scripts a package bundles are checked with
+   it, wherever they live, unless under vendor. */
 function portable(dir, name, m) {
     const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []);
     const bundled = Object.values(bundles(m) || {}).flat().filter(s => typeof s === 'string').map(s => path.resolve(dir, s))
@@ -113,6 +134,12 @@ function portable(dir, name, m) {
         if ((m = /window\.pc[A-Z]\w*|\bpc(SiteFs|Config|Snapshot|AppletIdentity|AppletAction|Actions)\b/.exec(text))) { problem(name, rel + ' reaches a host\'s own global, ' + m[0] + '; ask pudlHost instead'); }
         if ((m = /['"`]\/api\//.exec(text))) { problem(name, rel + ' reaches a fixed /api/ address; ask pudlHost instead'); }
         if ((m = /['"`]pc:[a-z-]+['"`]/.exec(text))) { problem(name, rel + ' listens for or sends a host\'s own event, ' + m[0] + '; ask pudlHost instead'); }
+        const helpers = new Set();
+        for (const g of text.matchAll(/(?<![\w$.])(?:window|globalThis|self|top|parent)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([A-Za-z_$][\w$]*)['"`]\s*\])/g)) {
+            const global = g[1] || g[2];
+            if (!PORTABLE_GLOBALS.has(global) && !/^pc[A-Z]/.test(global)) { helpers.add(global); }
+        }
+        for (const h of helpers) { problem(name, rel + ' reaches window.' + h + ', which is not a browser or PUDL global; a host\'s own helper ties the package to that host, so bundle what it needs or ask pudlHost'); }
     }
 }
 
