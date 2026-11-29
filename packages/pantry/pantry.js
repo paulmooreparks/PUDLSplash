@@ -193,11 +193,10 @@
         start: START, exit: EXIT, door: DOOR, den: DEN, corners: CORNERS, bells: BELLS
     };
 
-    var source = new URL(document.currentScript.src);
-    async function init(root, opts) {
-        var library = new URL('grid-motion.js', source); library.search = source.search;
-        await window.yavcUtil.loadScript(library.href);
-        var motion = window.yavcPantryMotion.create(COLS, DIR), timing = window.yavcPantryMotion.timer(step);
+    /* grid-motion.js is bundled in front of this script (applet.json), so
+       window.splash.gridMotion is there before any game starts. */
+    function init(root, opts) {
+        var motion = window.splash.gridMotion.create(COLS, DIR), timing = window.splash.gridMotion.timer(step);
         opts = opts || {};
         var shell = null, S = null, ctx = null, C = null;
         var maze = makeMaze(1), home = homeward(maze), mazeImg = null, crumbs = new Uint8Array(COLS * ROWS), left = 0, total = 0;
