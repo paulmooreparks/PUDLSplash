@@ -1,4 +1,4 @@
-/* Checks for the packer's portability rules that need no browser:
+/* Checks for the packer's portability and service rules that need no browser:
 
      node tools/test-pack.js
 
@@ -8,7 +8,8 @@
    it loaded grid-motion.js through window.yavcUtil.loadScript; so is one
    that bundles a script reaching such a helper. A package that uses only
    the browser's globals, PUDL's and splash packs, as do this collection's
-   own packages. */
+   own packages. A service in needs must be one a host is known to offer,
+   while wants takes any well-formed name. */
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -69,6 +70,17 @@ check('a package using the browser, PUDL and splash globals packs',
     "window.splash = window.splash || {}; window.addEventListener('resize', function () { }); var a = new (window.AudioContext || window.webkitAudioContext)(); window.pudlApplets.register('demo', { init: function () { return window.pudlHost; } });",
     null, null, true);
 check('a name like window.splash inside another word is not mistaken for a global', 'var mywindow = {}; mywindow.yavcUtil = 1; obj.window.thing = 2;', null, null, true);
+
+/* needs is the services a package cannot run without, checked against the
+   ones hosts offer; wants is optional, so any well-formed name packs. */
+const PLAIN = "window.pudlApplets.register('demo', {});";
+check('a known service in needs packs', PLAIN, null, { needs: ['fs'] }, true);
+check('an unknown service in needs is refused', PLAIN, null, { needs: ['clipboard'] }, false, 'needs may list only');
+check('an unknown service in wants packs', PLAIN, null, { wants: ['fs', 'clipboard', 'camera_roll'] }, true);
+check('an empty name in wants is refused', PLAIN, null, { wants: [''] }, false, 'wants must be a list of service names');
+check('a name in wants that is not an identifier is refused', PLAIN, null, { wants: ['two words'] }, false, 'wants must be a list of service names');
+check('a wants that is not a list is refused', PLAIN, null, { wants: 'fs' }, false, 'wants must be a list of service names');
+check('a wants entry that is not text is refused', PLAIN, null, { wants: [7] }, false, 'wants must be a list of service names');
 
 const own = pack(path.join(__dirname, '..', 'packages'));
 log('this collection\'s own packages pack', own.ok, own.text);
