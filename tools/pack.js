@@ -7,7 +7,11 @@
    A collection is a folder whose packages are its sub-folders that hold an
    applet.json, plus any folders those name in "shared". Each package is
    checked against the manifest's rules (schema/applet.schema.json, in plain
-   code here so the tool needs nothing installed) and for portability: a
+   code here so the tool needs nothing installed). Of the host's services,
+   "needs" may list only those a host is known to offer (SERVICES), since
+   the package cannot run without them; "wants" lists optional services
+   and may use any well-formed name. Each package is also checked for
+   portability: a
    script in it may not reach a host's own globals (window.pc…, or any
    window global that is not the browser's, PUDL's or splash) or a fixed
    /api/ address, which is what makes a package run on any host. The
@@ -28,6 +32,7 @@ const FILE = /^(?!\/)(?!.*(^|\/)\.\.(\/|$))[A-Za-z0-9._/-]+$/;
 const SHAPE = /^(0?\.[0-9]+|1(\.0+)?),(0?\.[0-9]+|1(\.0+)?)$/;
 const PIXELS = /^[1-9][0-9]*,[1-9][0-9]*$/;
 const SERVICES = ['snapshot', 'fs', 'config'];
+const SERVICE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const SHARED = /^\.\.\/[A-Za-z0-9._-]+$/;
 const BUNDLE = /^\.\.\/[A-Za-z0-9._/-]+\.js$/;
 const problems = [];
@@ -67,10 +72,12 @@ function check(dir) {
     if (m.handles !== undefined && (typeof m.handles !== 'object' || m.handles === null)) { problem(name, 'handles must be an object'); }
     if (m.instances !== undefined && !(Number.isInteger(m.instances) && m.instances >= 1)) { problem(name, 'instances must be a whole number from 1'); }
     if (m.continuity !== undefined && typeof m.continuity !== 'boolean') { problem(name, 'continuity must be true or false'); }
-    for (const k of ['needs', 'wants']) {
-        if (m[k] === undefined) { continue; }
-        if (!Array.isArray(m[k]) || m[k].some(s => !SERVICES.includes(s))) { problem(name, k + ' may list only ' + SERVICES.join(', ')); }
-    }
+    /* needs lists the services a package cannot run without, so only the
+       ones a host is known to offer. wants lists services it uses when a
+       host offers them and does without otherwise, so any well-formed
+       name, which lets a package ask for a service hosts do not offer yet. */
+    if (m.needs !== undefined && (!Array.isArray(m.needs) || m.needs.some(s => !SERVICES.includes(s)))) { problem(name, 'needs may list only ' + SERVICES.join(', ')); }
+    if (m.wants !== undefined && (!Array.isArray(m.wants) || m.wants.some(s => typeof s !== 'string' || !SERVICE_NAME.test(s)))) { problem(name, 'wants must be a list of service names, each a letter or underscore followed by letters, digits or underscores'); }
     if (m.shared !== undefined) {
         if (!Array.isArray(m.shared) || m.shared.some(s => typeof s !== 'string' || !SHARED.test(s))) { problem(name, 'shared may list only sibling folders, such as ../shared'); }
         else { for (const s of m.shared) { if (!fs.existsSync(path.join(dir, s))) { problem(name, 'shared names ' + s + ', which is not beside the package'); } } }
