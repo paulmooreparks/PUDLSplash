@@ -90,18 +90,19 @@ log('it goes back into the den', run(8000, () => cats[0].mode === 'den', safe) &
 log('and comes out again to hunt', run(6000, () => cats[0].mode === 'hunt', safe) && same(cats[0], P.exit), cats[0].mode);
 
 /* --- The passage ------------------------------------------------------ */
+/* The passage is on the row of the den. */
 start(1);
 cats = view().cats;
 mouse = view().mouse;
-put(mouse, 2, 10);
+put(mouse, 2, P.den[0].y);
 g.press('left');
 const crossed = run(1500, () => mouse.x === P.cols - 1, safe);
-log('the passage through the side wall comes out on the other side', crossed && mouse.y === 10, mouse.x + ',' + mouse.y);
+log('the passage through the side wall comes out on the other side', crossed && mouse.y === P.den[0].y, mouse.x + ',' + mouse.y);
 start(1);
 cats = view().cats;
 run(1200);
 const free = ran(cats[0], 480);
-put(cats[0], 2, 10);
+put(cats[0], 2, P.den[0].y);
 const slowed = ran(cats[0], 480);
 log('the cats are slow in the passage', free > 1.8 && slowed > 0.5 && slowed < free * 0.7, free.toFixed(2) + ' tiles in the open, ' + slowed.toFixed(2) + ' in the passage');
 
