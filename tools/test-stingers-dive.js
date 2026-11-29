@@ -138,6 +138,51 @@ for (const level of [1, 40]) {
         }
     }
 }
+/* A wasp that breaks off while it flies in dives from wherever it is on
+   its way in, heading the way it was going. From every point of every
+   way in where it may break off, at the ship in several places, the dive
+   passes through each point of its path, stays between the sides, comes
+   within reach of the ship and leaves by the bottom. */
+const broke = { circled: [], side: [], missed: [], exit: [] };
+let breaks = 0;
+for (const level of [2 * G.bonusEvery + 1, 40]) {
+    const fly = G.flySpeed(level), speed = G.diveSpeed(level);
+    for (let n = 0; n < G.ways; n++) {
+        for (const s of [1, -1]) {
+            const p = G.way(n, s), e = { x: p.x, y: p.y, ang: p.ang, path: p.path, wp: 0, wpT: 0 };
+            let t = 0, done = false;
+            while (!done && t < 30000) {
+                done = G.follow(e, fly, fly / G.flyTurn, 16);
+                t += 16;
+                if (t % 96) { continue; }
+                for (const aim of [20, 60, W / 2, W - 60, W - 20]) {
+                    if (!G.canBreak(e, aim)) { continue; }
+                    const d = { x: e.x, y: e.y, ang: e.ang, path: G.breakPath(e.x, e.y, aim), wp: 0, wpT: 0 };
+                    const what = 'level ' + level + ' way in ' + n + ' side ' + s + ' at ' + e.x.toFixed(0) + ',' + e.y.toFixed(0) + ' for ' + aim;
+                    let u = 0, over = false, low = d.x, high = d.x, near = Infinity, circled = false;
+                    while (!over && d.y <= H + 10 && u < 20000) {
+                        const leg = d.wp, waited = d.wpT;
+                        over = G.follow(d, speed, speed / G.turn, 16);
+                        u += 16;
+                        if (d.wp !== leg && waited + 16 > G.giveUp) { circled = true; }
+                        if (d.y < H) { low = Math.min(low, d.x); high = Math.max(high, d.x); }
+                        if (d.y > G.shipY - 44 && d.y < G.shipY + 9) { near = Math.min(near, Math.abs(d.x - aim)); }
+                    }
+                    breaks++;
+                    if (circled) { broke.circled.push(what); }
+                    if (low < 0 || high > W) { broke.side.push(what + ' spans ' + low.toFixed(0) + ' to ' + high.toFixed(0)); }
+                    if (near > 8) { broke.missed.push(what + ' by ' + near.toFixed(0)); }
+                    if (d.y <= H) { broke.exit.push(what); }
+                }
+            }
+        }
+    }
+}
+log('a wasp that breaks off on its way in dives through each point of its path', breaks > 50 && !broke.circled.length, broke.circled.length + ' of ' + breaks + ', as ' + broke.circled.slice(0, 4).join('; '));
+log('and stays between the sides', !broke.side.length, broke.side.length + ' of ' + breaks + ', as ' + broke.side.slice(0, 4).join('; '));
+log('and comes within reach of the ship', !broke.missed.length, broke.missed.length + ' of ' + breaks + ', as ' + broke.missed.slice(0, 4).join('; '));
+log('and leaves by the bottom', !broke.exit.length, broke.exit.slice(0, 4).join('; '));
+
 log('every way into the ranks is flown through each of its points', G.ways >= 5 && !inward.circled.length, inward.circled.join('; '));
 log('and ends on the screen above the ship within six seconds', !inward.end.length && !inward.slow.length, inward.end.concat(inward.slow).join('; '));
 log('every way across in a bonus wave is flown through each of its points', !across.circled.length, across.circled.join('; '));

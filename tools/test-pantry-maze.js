@@ -6,7 +6,8 @@
    Every level from 1 to 99 has a maze that is the same each time it is
    made, mirrored left to right, and walled all round but for the two
    ends of the passage through the side walls. Every tile of floor is
-   reached from the mouse's start, none is a dead end, and the start, the
+   reached from the mouse's start, none is a dead end, the corridors are
+   one tile wide with few one-tile stretches between turnings, and the start, the
    cats' corners and the bells are all on floor. The den is in the middle
    with its door above it, the mouse cannot get in, and a cat can get
    home to it from anywhere. */
@@ -16,13 +17,14 @@ const path = require('path');
 const vm = require('vm');
 
 const window = { splash: {}, pudlApplets: { register() { } } };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'packages', 'pantry', 'pantry.js'), 'utf8'), { window, Math });
+const document = { currentScript: { src: 'http://stand-in/pantry/pantry.js' } };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'packages', 'pantry', 'pantry.js'), 'utf8'), { window, document, Math, URL });
 const P = window.splash.pantry, COLS = P.cols, ROWS = P.rows;
 
 let failures = 0;
 function log(name, ok, detail) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : '  ' + String(detail || '').slice(0, 400))); if (!ok) { failures++; } }
 
-const bad = { same: [], turn: [], mirror: [], border: [], reach: [], dead: [], places: [], den: [], home: [], passage: [] };
+const bad = { same: [], turn: [], mirror: [], border: [], reach: [], dead: [], places: [], den: [], home: [], passage: [], wide: [], nooks: [] };
 let fewest = Infinity, most = 0;
 const pictures = new Set();
 const NEXT = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -68,6 +70,20 @@ for (let level = 1; level <= 99; level++) {
     const d = P.den, door = P.door;
     if (d.some(t => m.den[t.y * COLS + t.x] !== 2) || m.den[door.y * COLS + door.x] !== 1 || m.den.reduce((n, v) => n + (v ? 1 : 0), 0) !== d.length + 1 ||
         door.x !== d[0].x || door.y !== d[0].y - 1 || P.exit.x !== door.x || P.exit.y !== door.y - 1) { bad.den.push(level + ': the den is not as it is said to be'); }
+    /* Flow: the corridors are one tile wide, and few stretches of
+       corridor between two turnings are a single tile long, since a
+       crumb on such a stretch is the one left over at the end. */
+    let nooks = 0;
+    const turning = (x, y) => open(x, y) && NEXT.filter(([dx, dy]) => open(x + dx, y + dy)).length !== 2;
+    for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+            if (open(x, y) && open(x + 1, y) && open(x, y + 1) && open(x + 1, y + 1) && x + 1 < COLS) { bad.wide.push(level + ' at ' + x + ',' + y); }
+            if (!open(x, y) || turning(x, y)) { continue; }
+            const ends = NEXT.filter(([dx, dy]) => open(x + dx, y + dy)).map(([dx, dy]) => [x + dx, y + dy]);
+            if (ends.every(([a, b]) => turning(a, b))) { nooks++; }
+        }
+    }
+    if (nooks > 8) { bad.nooks.push(level + ': ' + nooks); }
     const far = P.homeward(m);
     for (let i = 0; i < far.length; i++) { if ((m.open[i] || m.den[i]) && far[i] > 500) { bad.home.push(level + ' from ' + (i % COLS) + ',' + Math.floor(i / COLS)); } }
     fewest = Math.min(fewest, count); most = Math.max(most, count);
@@ -81,6 +97,8 @@ log('every maze is walled along the top and the bottom', !bad.border.length, [..
 log('every maze has one passage through the side walls', !bad.passage.length, bad.passage.slice(0, 4));
 log('every tile of floor is reached from the start', !bad.reach.length, bad.reach);
 log('no maze has a dead end', !bad.dead.length, bad.dead.slice(0, 8));
+log('every corridor is one tile wide', !bad.wide.length, bad.wide.slice(0, 4));
+log('few stretches of corridor are a single tile long', !bad.nooks.length, bad.nooks.slice(0, 4));
 log('the start, the corners, the bells and the tile outside the den are floor', !bad.places.length, bad.places);
 log('the den is in the middle, with its door, and shut to the mouse', !bad.den.length && P.den[0].x === (COLS - 1) / 2 && P.den[0].y === (ROWS - 1) / 2, bad.den.slice(0, 4));
 log('a cat can get home to the den from anywhere', !bad.home.length, bad.home.slice(0, 4));

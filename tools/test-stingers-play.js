@@ -57,6 +57,35 @@ for (const level of nests.slice(0, G.plans)) {
     log('wave ' + level + ': all thirty-six fly in and take their places', settled && view().enemies.length === 36 && text(counts) === text(G.shape(level)), text(counts) + ', ' + view().enemies.filter(e => e.state !== 'form').length + ' not in place');
 }
 
+/* --- Fiercer after each bonus wave ------------------------------------ */
+/* What happens while the nest flies in: how many shots the wasps fire,
+   and how many break off and dive before all are in place. */
+function entry(level) {
+    start(level);
+    let fired = 0, dived = 0;
+    const seen = new Set();
+    run(30000, () => view().enemies.every(e => !e.alive || e.state === 'form' || e.state === 'dive' || e.state === 'return'), () => {
+        const v = view();
+        if (v.enemies.some(e => e.state === 'wait' || e.state === 'enter')) {
+            fired += v.bullets.length;
+            v.enemies.forEach(e => { if (e.state === 'dive' && !seen.has(e)) { seen.add(e); dived++; } });
+        }
+        v.bullets.length = 0;
+        if (s.mode !== 'playing') { s.mode = 'playing'; }
+    });
+    return { fired, dived };
+}
+random.rest = 0;
+const calm = [1, 2, 3].map(entry);
+log('before the first bonus wave the wasps fly in without shooting or diving', calm.every(r => r.fired === 0 && r.dived === 0), JSON.stringify(calm));
+const fifth = entry(G.bonusEvery + 1);
+log('after it they shoot as they fly in', fifth.fired > 0 && fifth.dived === 0, JSON.stringify(fifth));
+const rising = [G.bonusEvery + 1, G.bonusEvery + 3, 2 * G.bonusEvery + 3, 4 * G.bonusEvery].map(G.entryFire);
+log('and more of them every wave', rising.every((p, i) => i === 0 || p > rising[i - 1]) && rising[0] > 0 && rising[3] <= 0.7, rising.join(' '));
+const ninth = entry(2 * G.bonusEvery + 1);
+log('after the second bonus wave a wasp breaks off and dives as it flies in', ninth.dived >= 1 && G.breakaways(2 * G.bonusEvery) === 0, JSON.stringify(ninth));
+log('and more of them in later waves', G.breakaways(2 * G.bonusEvery + 1) === 1 && G.breakaways(6 * G.bonusEvery) > 1 && G.breakaways(99) <= 4);
+
 /* --- Groups, and the way back ---------------------------------------- */
 random.rest = 0;
 start(1);
@@ -77,6 +106,24 @@ first = run(40000, () => inState('dive').length > 0);
 run(700);
 divers = inState('dive');
 log('from the third wave a wasp can take two with it', first && divers.length === 3, divers.length + ' diving');
+
+/* --- Sticky honey ------------------------------------------------------ */
+/* How far the ship goes in half a second with the left key held. */
+function slide() {
+    view().player.x = W / 2;
+    const from = view().player.x;
+    held.left = true;
+    run(500, null, harmless);
+    held.left = false;
+    return from - view().player.x;
+}
+start(1);
+const free = slide();
+view().drop();
+run(400, () => view().rapid > 0, harmless);
+const sticky = slide();
+log('honey gives rapid fire and slows a single ship a little', view().rapid > 0 && Math.abs(sticky / free - G.sticky) < 0.05 && G.sticky >= 0.6 && G.sticky < 1, free.toFixed(1) + ' then ' + sticky.toFixed(1));
+log('not every queen drops honey', G.honeyChance > 0.5 && G.honeyChance < 1, G.honeyChance);
 
 /* --- The snare, the taken ship, and the rescue ------------------------ */
 start(1);
@@ -101,6 +148,12 @@ let fired = view().stats.shots;
 g.press('fire');
 log('twin ships fire two shots for one', view().shots.length === 2 && view().stats.shots === fired + 2 && Math.abs(view().shots[0].x - view().shots[1].x) === 14, view().shots.length);
 log('no snare is set over twin ships', !run(30000, () => inState('snare').length > 0, harmless));
+const twinFree = slide();
+view().drop();
+run(400, () => view().rapid > 0, harmless);
+const twinSticky = slide();
+log('honey slows twin ships a lot more', view().twin && Math.abs(twinSticky / twinFree - G.stickyTwin) < 0.05 && G.stickyTwin < G.sticky - 0.2, twinFree.toFixed(1) + ' then ' + twinSticky.toFixed(1));
+run(9000, () => view().rapid <= 0, harmless);
 let at = view().player.x;
 view().bullets.push({ x: at + 6, y: G.shipY + 2, vx: 0, vy: 10 });
 frame();

@@ -29,7 +29,7 @@ function log(name, ok, detail) { console.log((ok ? 'PASS ' : 'FAIL ') + name + (
   await page.waitForSelector('[data-applet="pantry"] canvas', { timeout: 30000 });
   await page.waitForFunction(() => !!window.splash && !!window.splash.pantry, null, { timeout: 15000 });
   log('the game is on its page, ready', (await state()) === 'ready' && (await page.textContent('.splash-status')) === 'Ready', await state());
-  log('the canvas is 228 by 278', await page.evaluate(() => { const c = document.querySelector('[data-applet="pantry"] canvas'); return c.width === 228 && c.height === 278; }));
+  log('the canvas is 252 by 326', await page.evaluate(() => { const c = document.querySelector('[data-applet="pantry"] canvas'); return c.width === 252 && c.height === 326; }));
   log('the touch pad is hidden for a mouse', await page.evaluate(() => getComputedStyle(document.querySelector('.splash-pad')).display === 'none'));
   const title = await lit();
   log('the title screen is drawn', title > 300, title);
